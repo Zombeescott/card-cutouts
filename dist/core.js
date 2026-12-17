@@ -8,7 +8,7 @@ export function parseDeck(text,includeSideboard=false){
   const sb=/^SB:\s*/i.test(line);if((section==='side'||sb)&&!includeSideboard)continue;line=line.replace(/^SB:\s*/i,'');
   let quantity=1;const q=line.match(/^(\d+)x?\s+(.+)$/i);if(q){quantity=Number(q[1]);line=q[2];}
   if(!Number.isSafeInteger(quantity)||quantity<1||quantity>600)throw new Error(`Line ${i+1}: quantity must be between 1 and 600.`);
-  line=line.replace(/\s+\*[A-Za-z]+\*\s*$/,'').replace(/\s+#[^\n]*$/,'').trim();
+  line=line.replace(/\s+\*[A-Za-z]+\*\s*$/,'').replace(/(\s+(?:\([a-zA-Z0-9]+\)|\[[a-zA-Z0-9]+\]))\s+#([\w★-]+)$/,'$1 $2').replace(/\s+#[^\n]*$/,'').trim();
   const printing=line.match(/\s+(?:\(([a-zA-Z0-9]+)\)|\[([a-zA-Z0-9]+)\])(?:\s+([\w★-]+))?$/);
   const identifier={name:printing?line.slice(0,printing.index).trim():line};
   if(printing){identifier.set=(printing[1]||printing[2]).toLowerCase();if(printing[3])identifier.collector_number=printing[3];}
