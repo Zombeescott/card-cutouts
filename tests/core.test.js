@@ -36,3 +36,18 @@ test('printing selection compares both sides, exact dates, ties and missing side
  assert.equal(chooseDatedPrinting([older,null],'closest','2000-07-01'),older);
  assert.equal(chooseDatedPrinting([null,null],'closest','2000-07-01'),null);
 });
+
+test('each side changes only its corresponding crop boundary',()=>{
+ const crop={x:10,y:20,w:40,h:30,enabled:true},base=adjustCropMargin(crop,0);
+ const top=adjustCropMargin(crop,{top:2,right:0,bottom:0,left:0});
+ assert.equal(top.x,base.x);assert.equal(top.w,base.w);assert(top.y<base.y);assert.equal(top.y+top.h,base.y+base.h);
+ const right=adjustCropMargin(crop,{top:0,right:2,bottom:0,left:0});
+ assert.equal(right.x,base.x);assert(right.w>base.w);assert.equal(right.y,base.y);assert.equal(right.h,base.h);
+ const bottom=adjustCropMargin(crop,{top:0,right:0,bottom:2,left:0});
+ assert.equal(bottom.y,base.y);assert(bottom.h>base.h);assert.equal(bottom.x,base.x);
+ const left=adjustCropMargin(crop,{top:0,right:0,bottom:0,left:2});
+ assert(left.x<base.x);assert.equal(left.x+left.w,base.x+base.w);assert.equal(left.y,base.y);
+ const saved={crops:{name:adjustCropMargin(crop,{top:1,right:2,bottom:1,left:0})},margin:{top:1,right:2,bottom:1,left:0}};
+ assert.deepEqual(cropsAtMargin(saved,{}, {},{top:1,right:2,bottom:1,left:0}).name,saved.crops.name);
+ assert.deepEqual(cropsAtMargin(saved,{}, {},{top:2,right:2,bottom:1,left:0}).name,adjustCropMargin(saved.crops.name,{top:1,right:0,bottom:0,left:0}));
+});

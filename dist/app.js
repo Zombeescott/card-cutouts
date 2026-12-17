@@ -4,7 +4,9 @@ const $=id=>document.getElementById(id);
 const exampleList='1 Sol Ring\n2 Llanowar Elves\n1 Serra Angel\n1 Swords to Plowshares\n1 Atraxa, Praetors\' Voice\n1 Delver of Secrets\n1 Bonecrusher Giant';
 let symbols={},cards=[],entryData=[],busy=false,dirty=true,renderVersion=0,activeRequest=0,fontReady=false;
 const cache=new Map();
-const settings=()=>({appearance:$('appearance').value,trimMargin:Math.max(0,Math.min(3,Number($('trim-margin').value)||0)),paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
+const trimSides=['top','right','bottom','left'];
+const trimMargins=()=>Object.fromEntries(trimSides.map(side=>[side,Math.max(0,Math.min(3,Number($('trim-'+side).value)||0))]));
+const settings=()=>({appearance:$('appearance').value,trimMargins:trimMargins(),paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
 function save(){try{localStorage.setItem('card-cutouts-v1',JSON.stringify({list:$('decklist').value,...settings()}));}catch{}}
 function setStatus(text){$('status').textContent=text;}
 function printState(ready){$('print').disabled=!ready;document.body.classList.toggle('print-blocked',!ready);}
@@ -29,7 +31,7 @@ function previewScale(){for(const wrapper of document.querySelectorAll('.sheet-w
 async function render(){
  const version=++renderVersion;printState(false);const opt=settings();const width=opt.paper==='a4'?210:215.9,height=opt.paper==='a4'?297:279.4;
  $('page-style').textContent=`@page { size: ${width}mm ${height}mm; margin: 0; }`;$('paper-tag').textContent=`${opt.paper==='a4'?'A4':'US Letter'} · ${Math.round(opt.scale*100)}% cutouts`;
- setPickerEntries(entryData,()=>{render();},opt.appearance,opt.trimMargin);
+ setPickerEntries(entryData,()=>{render();},opt.appearance,opt.trimMargins);
  const groupWidth=opt.appearance==='original'?originalGroupWidth()*opt.scale+2*Math.max(0,1-opt.scale):60*opt.scale,minGap=opt.appearance==='original'?2:3,columns=Math.floor((width-20+minGap)/(groupWidth+minGap)),columnGap=columns>1?(width-20-columns*groupWidth)/(columns-1):0;
  const usableHeight=height-32,pxPerMm=96/25.4;
  $('measure').replaceChildren();const groups=[];let count=0,cardCopies=0;const layoutProblems=[];
@@ -70,12 +72,18 @@ $('decklist').addEventListener('input',()=>{activeRequest++;markDirty();});
 $('deck-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(file.size>200000){errors(['Choose a plain-text deck list smaller than 200 KB.']);return;}$('decklist').value=await file.text();markDirty();setStatus(`Imported ${file.name}. Choose Make cutouts.`);e.target.value='';});
 async function example(){if(busy)return;$('decklist').value=exampleList;markDirty();await generate(true);}
 $('example').addEventListener('click',example);$('empty-example').addEventListener('click',example);
-for(const id of ['paper','scale','flavor','copies','guides','appearance','trim-margin'])$(id).addEventListener('change',()=>{if(id==='trim-margin')$('trim-margin').value=settings().trimMargin;save();appearanceHelp();if(cards.length)render();});
-$('trim-margin').addEventListener('input',()=>{if(!$('trim-margin').validity.valid||$('trim-margin').value==='')return;save();if(cards.length)render();});
+for(const id of ['paper','scale','flavor','copies','guides','appearance'])$(id).addEventListener('change',()=>{save();appearanceHelp();if(cards.length)render();});
+function syncTrimAll(){const values=trimSides.map(side=>$('trim-'+side).value);$('trim-all').value=values.every(value=>value===values[0])?values[0]:'';}
+function updateTrim(side){const input=$('trim-'+side);if(!input.validity.valid||input.value==='')return;if(side==='all')for(const edge of trimSides)$('trim-'+edge).value=input.value;else syncTrimAll();save();if(cards.length)render();}
+for(const side of ['all',...trimSides]){
+ const input=$('trim-'+side);
+ input.addEventListener('input',()=>updateTrim(side));
+ input.addEventListener('change',()=>{if(input.value==='')return;input.value=Math.max(0,Math.min(3,Number(input.value)||0));updateTrim(side);});
+}
 $('sideboard').addEventListener('change',markDirty);
 $('print').addEventListener('click',async()=>{if($('print').disabled)return;await document.fonts.ready;window.print();});
 window.addEventListener('resize',previewScale);new ResizeObserver(previewScale).observe($('sheets'));printState(false);
-try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';if(Number.isFinite(saved.trimMargin))$('trim-margin').value=Math.max(0,Math.min(3,saved.trimMargin));if(['plain','texture','original'].includes(saved.appearance))$('appearance').value=saved.appearance;if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
+try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';const stored= saved.trimMargins||Object.fromEntries(trimSides.map(side=>[side,Number.isFinite(saved.trimMargin)?saved.trimMargin:1]));for(const side of trimSides)if(Number.isFinite(stored[side]))$('trim-'+side).value=Math.max(0,Math.min(3,stored[side]));syncTrimAll();if(['plain','texture','original'].includes(saved.appearance))$('appearance').value=saved.appearance;if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
 try{symbols=await fetch('./symbols.json').then(r=>r.json());await Promise.all([document.fonts.load('700 10pt Beleren'),document.fonts.load('9pt Plantin'),document.fonts.load('italic 9pt Plantin')]);fontReady=true;}catch{errors(['Card fonts or symbols could not load. Reload before printing.']);}
 
 function appearanceHelp(){const mode=$('appearance').value;$('flavor').disabled=mode==='original';$('choose-printings').hidden=mode==='plain';$('choose-printings').textContent=mode==='original'?'Choose printings & crops':'Choose printings';$('trim-margin-control').hidden=mode!=='original';$('appearance-help').textContent=mode==='original'?'Crops from the selected printing, including its printed wording and flavor text. Review the crop areas for unusual frames.':mode==='texture'?'Modern textured panels with current rules and flavor text from your chosen printing. Choose printings to change the flavor; the panels keep their modern style.':'Clean text on white paper.';}
