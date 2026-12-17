@@ -15,3 +15,4 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden}.dialog-head,.di
 
 #print-preview{display:none}@media(max-width:700px){.preview-header{flex-wrap:wrap;gap:8px}#print-preview{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:.8rem;padding:8px 10px}}
 #preview-title:focus-visible{outline:3px solid #b77828;outline-offset:3px}
+.group-label{display:flex;align-items:center;gap:1mm}.group-caption{min-width:0;flex:1}.group-printing{flex:none}@media print{.original-group .group-label,.textured-group .group-label{padding-right:0}}
