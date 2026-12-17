@@ -60,3 +60,5 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden}.dialog-head,.di
 @media(max-width:580px){.style-selects{grid-template-columns:1fr}.piece-style-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.piece-style-row strong{grid-column:1/-1}.piece-style-row .fixed-lettering{align-self:center}.piece-style-row label[hidden]{display:none}}
 
 .style-selects:has(#style-panel-control[hidden]){grid-template-columns:1fr}
+
+.style-background-control{display:block;font-size:.88rem;font-weight:550;margin:0 0 13px}
