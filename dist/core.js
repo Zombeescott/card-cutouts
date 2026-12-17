@@ -25,3 +25,21 @@ export function matches(card,id){
  return normalize(card.name)===normalize(id.name)||card.card_faces?.some(f=>normalize(f.name)===normalize(id.name));
 }
 export function facesFor(card){return card.card_faces?.length?card.card_faces.map((face,i)=>({...face,parentName:card.name,faceIndex:i,faceCount:card.card_faces.length,layout:card.layout})): [{...card,faceCount:1}];}
+export function textureFor(face){
+ const colors=face.colors||[];
+ if((face.type_line||'').includes('Land'))return 'Land';
+ if(colors.length>1)return 'Gold';
+ if(colors.length===1)return colors[0];
+ return (face.type_line||'').includes('Artifact')?'Artifact':'Colourless';
+}
+export function defaultCrops(face,card){
+ const old=card.frame==='1993'||card.frame==='1997';
+ const crops={name:{x:4.7,y:3.9,w:90.6,h:5.6,enabled:true},type:{x:4.7,y:56,w:90.6,h:5.8,enabled:true},rules:{x:5.2,y:62.1,w:89.5,h:face.power!==undefined?27:30.8,enabled:true},stats:{x:77.8,y:89.2,w:18.1,h:5.8,enabled:face.power!==undefined||face.loyalty!==undefined||face.defense!==undefined}};
+ if(old){crops.name={x:5,y:4,w:90,h:5.5,enabled:true};crops.type={x:5,y:54,w:90,h:5.5,enabled:true};crops.rules={x:5,y:60,w:90,h:30,enabled:true};crops.stats={x:78,y:91,w:17,h:4.5,enabled:face.power!==undefined};}
+ if(face.loyalty!==undefined)crops.stats={x:83,y:87,w:12,h:7.5,enabled:true};
+ return crops;
+}
+export function clampCrop(crop){
+ const x=Math.max(0,Math.min(99,Number(crop.x)||0)),y=Math.max(0,Math.min(99,Number(crop.y)||0));
+ return {...crop,x,y,w:Math.max(1,Math.min(95,100-x,Number(crop.w)||1)),h:Math.max(1,Math.min(100-y,Number(crop.h)||1))};
+}

@@ -1,9 +1,10 @@
 import {parseDeck,identifierKey,matches,facesFor} from './core.js';
+import {addTextures,addOriginalPieces,addPrintingButton,selectedCard,setPickerEntries} from './backgrounds.js';
 const $=id=>document.getElementById(id);
 const exampleList='1 Sol Ring\n2 Llanowar Elves\n1 Serra Angel\n1 Swords to Plowshares\n1 Atraxa, Praetors\' Voice\n1 Delver of Secrets\n1 Bonecrusher Giant';
 let symbols={},cards=[],entryData=[],busy=false,dirty=true,renderVersion=0,activeRequest=0,fontReady=false;
 const cache=new Map();
-const settings=()=>({paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
+const settings=()=>({appearance:$('appearance').value,paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
 function save(){try{localStorage.setItem('card-cutouts-v1',JSON.stringify({list:$('decklist').value,...settings()}));}catch{}}
 function setStatus(text){$('status').textContent=text;}
 function printState(ready){$('print').disabled=!ready;document.body.classList.toggle('print-blocked',!ready);}
@@ -28,12 +29,13 @@ function previewScale(){for(const wrapper of document.querySelectorAll('.sheet-w
 async function render(){
  const version=++renderVersion;printState(false);const opt=settings();const width=opt.paper==='a4'?210:215.9,height=opt.paper==='a4'?297:279.4;
  $('page-style').textContent=`@page { size: ${width}mm ${height}mm; margin: 0; }`;$('paper-tag').textContent=`${opt.paper==='a4'?'A4':'US Letter'} · ${Math.round(opt.scale*100)}% cutouts`;
- const groupWidth=60*opt.scale,columns=Math.floor((width-20+3)/(groupWidth+3)),columnGap=columns>1?(width-20-columns*groupWidth)/(columns-1):0;
+ const groupWidth=(opt.appearance==='original'?62:60)*opt.scale,minGap=opt.appearance==='original'?2:3,columns=Math.floor((width-20+minGap)/(groupWidth+minGap)),columnGap=columns>1?(width-20-columns*groupWidth)/(columns-1):0;
  const usableHeight=height-32,pxPerMm=96/25.4;
  $('measure').replaceChildren();const groups=[];let count=0,cardCopies=0;const layoutProblems=[];
- for(const {entry,card} of entryData){const copies=opt.copies?entry.quantity:1;cardCopies+=copies;for(let copy=1;copy<=copies;copy++){count++;for(const face of facesFor(card)){const group=groupFor(face,count,copy,copies,opt,groupWidth);$('measure').append(group);groups.push(group);}}}
+ setPickerEntries(entryData,()=>{render();});
+ for(const {entry,card:baseCard} of entryData){const card=selectedCard(entry,baseCard);const copies=opt.copies?entry.quantity:1;cardCopies+=copies;for(let copy=1;copy<=copies;copy++){count++;for(const [faceIndex,face] of facesFor(card).entries()){const group=groupFor(face,count,copy,copies,opt,groupWidth);if(opt.appearance==='texture')addTextures(group,face);if(opt.appearance==='original'){addOriginalPieces(group,face,card,faceIndex,opt.scale);addPrintingButton(group,entry,card,faceIndex);} $('measure').append(group);groups.push(group);}}}
  await document.fonts.ready;if(version!==renderVersion)return;
- for(const group of groups){const title=group.querySelector('.name-piece'),type=group.querySelector('.type-piece');const lineOK=fitLine(title,7*opt.scale)&&fitLine(type,7*opt.scale);const rules=group.querySelector('.rules-piece');let size=rules?parseFloat(getComputedStyle(rules).fontSize):0;
+ for(const group of groups){if(opt.appearance==='original'){if(group.dataset.reviewCrops)layoutProblems.push(`${group.dataset.cardName}: this frame needs a crop review. Open Printing / crop, adjust the areas, then choose Use printing & crops.`);if(group.dataset.imageMissing)layoutProblems.push(`${group.dataset.cardName}: choose a printing with a card image and at least one enabled piece.`);if(group.getBoundingClientRect().height/pxPerMm>usableHeight)layoutProblems.push(`${group.dataset.cardName}: shorten the crop areas to fit this sheet.`);continue;}const title=group.querySelector('.name-piece'),type=group.querySelector('.type-piece');const lineOK=fitLine(title,7*opt.scale)&&fitLine(type,7*opt.scale);const rules=group.querySelector('.rules-piece');let size=rules?parseFloat(getComputedStyle(rules).fontSize):0;
   while(group.getBoundingClientRect().height/pxPerMm>77*opt.scale&&size>8.65*opt.scale){size-=.2;rules.style.fontSize=size+'px';}
   if(!lineOK||group.getBoundingClientRect().height/pxPerMm>usableHeight)layoutProblems.push(`The text on ${group.dataset.cardName} is too large for this sheet. Try a smaller cutout scale.`);
  }
@@ -43,9 +45,9 @@ async function render(){
  const fragment=document.createDocumentFragment();
  pages.forEach((rows,idx)=>{const wrapper=el('div','sheet-wrapper'),sheet=el('div','sheet'+(!opt.guides?' no-guides':'')),body=el('div','sheet-body');sheet.style.width=width+'mm';sheet.style.height=height+'mm';sheet.style.setProperty('--columns',columns);sheet.style.setProperty('--group-width',groupWidth+'mm');sheet.style.setProperty('--column-gap',columnGap+'mm');for(const batch of rows){const row=el('div','cutout-row');row.append(...batch);body.append(row);}const footer=el('div','sheet-footer'),ruler=el('div','ruler');ruler.append(el('span','', '50 mm · check after printing'));footer.append(ruler,el('div','footer-meta',`Card Cutouts · ${idx+1} / ${pages.length}\nPersonal playtest pieces · Magic © Wizards of the Coast`));sheet.append(body,footer);wrapper.append(sheet);fragment.append(wrapper);});
  $('sheets').replaceChildren(fragment);$('measure').replaceChildren();$('empty').hidden=!!pages.length;$('summary').textContent=`${cardCopies} card${cardCopies===1?'':'s'} · ${groups.length} text group${groups.length===1?'':'s'} · ${pages.length} sheet${pages.length===1?'':'s'}`;previewScale();
- const images=[...$('sheets').querySelectorAll('img')];await Promise.all(images.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));if(version!==renderVersion)return;
- if(images.some(img=>!img.naturalWidth))layoutProblems.push('Some mana symbols could not load. Reload the page before printing.');if(!fontReady)layoutProblems.push('The card fonts could not load. Reload the page before printing.');
- errors(layoutProblems);printState(!dirty&&!busy&&pages.length>0&&!layoutProblems.length);return layoutProblems;
+ const images=[...$('sheets').querySelectorAll('img')];await Promise.all(images.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{const timer=setTimeout(resolve,20000);img.onload=()=>{clearTimeout(timer);resolve();};img.onerror=()=>{clearTimeout(timer);resolve();};})));if(version!==renderVersion)return;
+ if(images.some(img=>!img.complete||!img.naturalWidth))layoutProblems.push('Some card images, textures, or symbols could not load. Try again before printing.');if(!fontReady)layoutProblems.push('The card fonts could not load. Reload the page before printing.');
+ errors(layoutProblems);printState(!dirty&&!busy&&pages.length>0&&!layoutProblems.length);if(!dirty&&!busy)setStatus(layoutProblems.length?'Review the highlighted issues before printing.':'Ready. Print at Actual size / 100%, with browser headers and footers off.');return layoutProblems;
 }
 async function fetchCollection(ids,signal){const res=await fetch('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({identifiers:ids.map(id=>({...id,name:id.name.split(' // ')[0]}))}),signal});if(!res.ok)throw new Error(res.status===429?'Scryfall is busy. Wait a moment and try again.':`Card lookup failed (${res.status}). Your deck list is still here; please try again.`);return res.json();}
 async function generate(useExample=false){
@@ -60,7 +62,7 @@ async function generate(useExample=false){
   if(request!==activeRequest)return;
   const unresolved=entries.filter(e=>!cache.has(identifierKey(e.identifier)));entryData=entries.filter(e=>cache.has(identifierKey(e.identifier))).map(entry=>({entry,card:cache.get(identifierKey(entry.identifier))}));cards=entryData.map(x=>x.card);dirty=!!unresolved.length;busy=false;
   const layoutProblems=await render()||[];
-  if(unresolved.length){errors([...unresolved.map(e=>`Line ${e.line}: “${e.identifier.name}”${e.identifier.set?` (${e.identifier.set})`:''} was not found. Check the spelling or remove its set code.`),...layoutProblems]);setStatus('Found cards are previewed below. Fix the list and make cutouts again to print.');printState(false);}else setStatus('Ready. Print at Actual size / 100%, with browser headers and footers off.');
+  if(unresolved.length){errors([...unresolved.map(e=>`Line ${e.line}: “${e.identifier.name}”${e.identifier.set?` (${e.identifier.set})`:''} was not found. Check the spelling or remove its set code.`),...layoutProblems]);setStatus('Found cards are previewed below. Fix the list and make cutouts again to print.');printState(false);}else setStatus(layoutProblems.length?'Review the highlighted issues before printing.':'Ready. Print at Actual size / 100%, with browser headers and footers off.');
  }catch(e){errors([e.name==='AbortError'?'Card lookup timed out. Your deck list is still here; please try again.':e.message]);setStatus('Could not finish this deck.');dirty=true;printState(false);}finally{busy=false;$('generate').disabled=false;$('generate').textContent='Make cutouts';}
 }
 $('deck-form').addEventListener('submit',e=>{e.preventDefault();generate();});
@@ -68,9 +70,12 @@ $('decklist').addEventListener('input',()=>{activeRequest++;markDirty();});
 $('deck-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(file.size>200000){errors(['Choose a plain-text deck list smaller than 200 KB.']);return;}$('decklist').value=await file.text();markDirty();setStatus(`Imported ${file.name}. Choose Make cutouts.`);e.target.value='';});
 async function example(){if(busy)return;$('decklist').value=exampleList;markDirty();await generate(true);}
 $('example').addEventListener('click',example);$('empty-example').addEventListener('click',example);
-for(const id of ['paper','scale','flavor','copies','guides'])$(id).addEventListener('change',()=>{save();if(cards.length)render();});
+for(const id of ['paper','scale','flavor','copies','guides','appearance'])$(id).addEventListener('change',()=>{save();appearanceHelp();if(cards.length)render();});
 $('sideboard').addEventListener('change',markDirty);
 $('print').addEventListener('click',async()=>{if($('print').disabled)return;await document.fonts.ready;window.print();});
 window.addEventListener('resize',previewScale);new ResizeObserver(previewScale).observe($('sheets'));printState(false);
-try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
+try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';if(['plain','texture','original'].includes(saved.appearance))$('appearance').value=saved.appearance;if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
 try{symbols=await fetch('./symbols.json').then(r=>r.json());await Promise.all([document.fonts.load('700 10pt Beleren'),document.fonts.load('9pt Plantin'),document.fonts.load('italic 9pt Plantin')]);fontReady=true;}catch{errors(['Card fonts or symbols could not load. Reload before printing.']);}
+
+function appearanceHelp(){const mode=$('appearance').value;$('flavor').disabled=mode==='original';$('choose-printings').hidden=mode!=='original';$('appearance-help').textContent=mode==='original'?'Crops from the selected printing, including its printed wording and flavor text. Review the crop areas for unusual frames.':mode==='texture'?'Modern textured panels matched to card color and type, with clean current rules text. These do not reproduce a particular printing.':'Clean text on white paper.';}
+appearanceHelp();
