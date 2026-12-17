@@ -1,4 +1,4 @@
-import {textureFor,defaultCrops,cropsAtMargin,clampCrop,printingTarget,chooseDatedPrinting,facesFor,identifierKey} from './core.js';
+import {textureFor,defaultCrops,cropsAtMargin,clampCrop,marginSides,printingTarget,chooseDatedPrinting,facesFor,identifierKey} from './core.js';
 const $=id=>document.getElementById(id),cropNames={name:'Name & mana cost',type:'Type line',rules:'Rules & flavor text',stats:'Power / toughness or loyalty'};
 const create=(tag,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;return e;};
 const picked=new Map(),cropOverrides=new Map(),printingsCache=new Map(),reviewed=new Set();
@@ -23,7 +23,9 @@ export function addTextures(group,face){
 }
 export function addOriginalPieces(group,face,card,faceIndex,scale){
  const pieces=group.querySelector('.pieces');pieces.replaceChildren();group.classList.add('original-group');
- const unusual=!['normal','transform','modal_dfc','token','double_faced_token'].includes(card.layout)||!['2003','2015'].includes(card.frame)||card.full_art||card.border_color==='borderless'||(card.frame_effects||[]).some(f=>['showcase','extendedart','inverted','shatteredglass','textless'].includes(f));if(unusual&&!reviewed.has(faceKey(card,faceIndex))&&!(facesFor(card).length===1&&cropOverrides.has(faceKey(card,faceIndex))))group.dataset.reviewCrops='true';
+ const key=faceKey(card,faceIndex),saved=cropOverrides.get(key),previousMargin=marginSides(saved?.crops?saved.margin:1),currentMargin=marginSides(margin);
+ const marginChanged=!!saved&&Object.keys(currentMargin).some(side=>currentMargin[side]!==previousMargin[side]);
+ const unusual=!['normal','transform','modal_dfc','token','double_faced_token'].includes(card.layout)||!['2003','2015'].includes(card.frame)||card.full_art||card.border_color==='borderless'||(card.frame_effects||[]).some(f=>['showcase','extendedart','inverted','shatteredglass','textless'].includes(f));if(marginChanged||(unusual&&!reviewed.has(key)&&!(facesFor(card).length===1&&saved)))group.dataset.reviewCrops='true';
  const url=scanURL(card,face),crops=effectiveCrops(card,face,faceIndex);
  if(!url){group.dataset.imageMissing='true';pieces.textContent='No image for this printing. Choose another printing.';return;}
  for(const [name,crop] of Object.entries(crops)){
