@@ -1,0 +1,76 @@
+import {parseDeck,identifierKey,matches,facesFor} from './core.js';
+const $=id=>document.getElementById(id);
+const exampleList='1 Sol Ring\n2 Llanowar Elves\n1 Serra Angel\n1 Swords to Plowshares\n1 Atraxa, Praetors\' Voice\n1 Delver of Secrets\n1 Bonecrusher Giant';
+let symbols={},cards=[],entryData=[],busy=false,dirty=true,renderVersion=0,activeRequest=0,fontReady=false;
+const cache=new Map();
+const settings=()=>({paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
+function save(){try{localStorage.setItem('card-cutouts-v1',JSON.stringify({list:$('decklist').value,...settings()}));}catch{}}
+function setStatus(text){$('status').textContent=text;}
+function printState(ready){$('print').disabled=!ready;document.body.classList.toggle('print-blocked',!ready);}
+function errors(items){$('issues').replaceChildren();$('issues').hidden=!items.length;if(!items.length)return;const title=document.createElement('strong');title.textContent='Check these before printing';$('issues').append(title);const ul=document.createElement('ul');for(const msg of items){const li=document.createElement('li');li.textContent=msg;ul.append(li);}$('issues').append(ul);}
+function markDirty(){dirty=true;save();printState(false);if(cards.length)setStatus('Deck list changed. Choose Make cutouts to update your sheets.');}
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+function appendSymbols(target,text){for(const token of (text||'').split(/(\{[^}]+\})/g)){if(symbols[token]){const img=el('img','symbol');img.src=symbols[token];img.alt=token;img.width=12;img.height=12;target.append(img);}else target.append(document.createTextNode(token));}}
+function appendRules(target,text){for(const para of (text||'').split('\n')){if(!para)continue;const p=el('p');for(const part of para.split(/(\([^)]*\))/g)){if(part.startsWith('(')&&part.endsWith(')')){const em=el('em');appendSymbols(em,part);p.append(em);}else appendSymbols(p,part);}target.append(p);}}
+function groupFor(face,index,copy,total,opt,width){
+ const group=el('article','card-group');group.style.setProperty('--factor',opt.scale);group.style.setProperty('--group-width',width+'mm');group.dataset.cardName=face.name;
+ const faceNote=face.faceCount>1?` · ${face.parentName} · part ${face.faceIndex+1}/${face.faceCount}`:'';
+ group.append(el('div','group-label',`${String(index).padStart(2,'0')} · ${face.name}${total>1?` · copy ${copy}/${total}`:''}${faceNote}`));
+ const pieces=el('div','pieces'),titleRow=el('div','title-row'),name=el('div','piece name-piece',face.name),mana=el('div','piece mana-piece');appendSymbols(mana,face.mana_cost);titleRow.append(name,mana);pieces.append(titleRow,el('div','piece type-piece',face.type_line||''));
+ const rules=el('div','piece rules-piece');appendRules(rules,face.oracle_text);
+ if(opt.flavor&&face.flavor_text){const flavor=el('div','flavor');appendRules(flavor,face.flavor_text);rules.append(flavor);}
+ if(rules.childNodes.length)pieces.append(rules);
+ const stats=el('div','stats-row');if(face.power!==undefined&&face.toughness!==undefined)stats.append(el('div','piece stats-piece',`${face.power}/${face.toughness}`));if(face.loyalty!==undefined)stats.append(el('div','piece stats-piece',face.loyalty));if(face.defense!==undefined)stats.append(el('div','piece stats-piece',face.defense));if(stats.childNodes.length)pieces.append(stats);
+ group.append(pieces);return group;
+}
+function fitLine(node,floor){let size=parseFloat(getComputedStyle(node).fontSize);while(node.scrollWidth>node.clientWidth+1&&size>floor){size-=.2;node.style.fontSize=size+'px';}return node.scrollWidth<=node.clientWidth+1;}
+function previewScale(){for(const wrapper of document.querySelectorAll('.sheet-wrapper')){const sheet=wrapper.firstElementChild;const ratio=Math.min(1,wrapper.clientWidth/sheet.offsetWidth);sheet.style.transform=`scale(${ratio})`;wrapper.style.height=sheet.offsetHeight*ratio+'px';}}
+async function render(){
+ const version=++renderVersion;printState(false);const opt=settings();const width=opt.paper==='a4'?210:215.9,height=opt.paper==='a4'?297:279.4;
+ $('page-style').textContent=`@page { size: ${width}mm ${height}mm; margin: 0; }`;$('paper-tag').textContent=`${opt.paper==='a4'?'A4':'US Letter'} · ${Math.round(opt.scale*100)}% cutouts`;
+ const groupWidth=60*opt.scale,columns=Math.floor((width-20+3)/(groupWidth+3)),columnGap=columns>1?(width-20-columns*groupWidth)/(columns-1):0;
+ const usableHeight=height-32,pxPerMm=96/25.4;
+ $('measure').replaceChildren();const groups=[];let count=0,cardCopies=0;const layoutProblems=[];
+ for(const {entry,card} of entryData){const copies=opt.copies?entry.quantity:1;cardCopies+=copies;for(let copy=1;copy<=copies;copy++){count++;for(const face of facesFor(card)){const group=groupFor(face,count,copy,copies,opt,groupWidth);$('measure').append(group);groups.push(group);}}}
+ await document.fonts.ready;if(version!==renderVersion)return;
+ for(const group of groups){const title=group.querySelector('.name-piece'),type=group.querySelector('.type-piece');const lineOK=fitLine(title,7*opt.scale)&&fitLine(type,7*opt.scale);const rules=group.querySelector('.rules-piece');let size=rules?parseFloat(getComputedStyle(rules).fontSize):0;
+  while(group.getBoundingClientRect().height/pxPerMm>77*opt.scale&&size>8.65*opt.scale){size-=.2;rules.style.fontSize=size+'px';}
+  if(!lineOK||group.getBoundingClientRect().height/pxPerMm>usableHeight)layoutProblems.push(`The text on ${group.dataset.cardName} is too large for this sheet. Try a smaller cutout scale.`);
+ }
+ const pages=[];let rows=[],used=0;
+ for(let i=0;i<groups.length;i+=columns){const batch=groups.slice(i,i+columns),rowHeight=Math.max(...batch.map(g=>g.getBoundingClientRect().height/pxPerMm));if(rows.length&&used+3+rowHeight>usableHeight){pages.push(rows);rows=[];used=0;}used+=(rows.length?3:0)+rowHeight;rows.push(batch);}
+ if(rows.length)pages.push(rows);
+ const fragment=document.createDocumentFragment();
+ pages.forEach((rows,idx)=>{const wrapper=el('div','sheet-wrapper'),sheet=el('div','sheet'+(!opt.guides?' no-guides':'')),body=el('div','sheet-body');sheet.style.width=width+'mm';sheet.style.height=height+'mm';sheet.style.setProperty('--columns',columns);sheet.style.setProperty('--group-width',groupWidth+'mm');sheet.style.setProperty('--column-gap',columnGap+'mm');for(const batch of rows){const row=el('div','cutout-row');row.append(...batch);body.append(row);}const footer=el('div','sheet-footer'),ruler=el('div','ruler');ruler.append(el('span','', '50 mm · check after printing'));footer.append(ruler,el('div','footer-meta',`Card Cutouts · ${idx+1} / ${pages.length}\nPersonal playtest pieces · Magic © Wizards of the Coast`));sheet.append(body,footer);wrapper.append(sheet);fragment.append(wrapper);});
+ $('sheets').replaceChildren(fragment);$('measure').replaceChildren();$('empty').hidden=!!pages.length;$('summary').textContent=`${cardCopies} card${cardCopies===1?'':'s'} · ${groups.length} text group${groups.length===1?'':'s'} · ${pages.length} sheet${pages.length===1?'':'s'}`;previewScale();
+ const images=[...$('sheets').querySelectorAll('img')];await Promise.all(images.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));if(version!==renderVersion)return;
+ if(images.some(img=>!img.naturalWidth))layoutProblems.push('Some mana symbols could not load. Reload the page before printing.');if(!fontReady)layoutProblems.push('The card fonts could not load. Reload the page before printing.');
+ errors(layoutProblems);printState(!dirty&&!busy&&pages.length>0&&!layoutProblems.length);return layoutProblems;
+}
+async function fetchCollection(ids,signal){const res=await fetch('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({identifiers:ids.map(id=>({...id,name:id.name.split(' // ')[0]}))}),signal});if(!res.ok)throw new Error(res.status===429?'Scryfall is busy. Wait a moment and try again.':`Card lookup failed (${res.status}). Your deck list is still here; please try again.`);return res.json();}
+async function generate(useExample=false){
+ if(busy)return;const request=++activeRequest;const opt=settings();let entries;
+ try{entries=parseDeck($('decklist').value,opt.sideboard);const merged=new Map();for(const entry of entries){const key=identifierKey(entry.identifier);if(merged.has(key))merged.get(key).quantity+=entry.quantity;else merged.set(key,{...entry});}entries=[...merged.values()];const total=entries.reduce((sum,e)=>sum+(opt.copies?e.quantity:1),0);if(total>600)throw new Error('This list has more than 600 copies. Turn off Every copy or use a smaller list.');}catch(e){errors([e.message]);printState(false);return;}
+ busy=true;printState(false);$('generate').disabled=true;$('generate').textContent='Looking up cards…';errors([]);setStatus('Collecting card text…');save();
+ try{
+  if(useExample){const data=await fetch('./example-cards.json').then(r=>r.json());for(const entry of entries){const card=data.find(c=>matches(c,entry.identifier));if(card)cache.set(identifierKey(entry.identifier),card);}}
+  const missing=[...new Map(entries.filter(e=>!cache.has(identifierKey(e.identifier))).map(e=>[identifierKey(e.identifier),e.identifier])).values()];
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
+  try{for(let i=0;i<missing.length;i+=75){if(i)await new Promise(r=>setTimeout(r,550));setStatus(`Collecting card text… ${Math.min(i+75,missing.length)} of ${missing.length} names`);const batch=missing.slice(i,i+75);const response=await fetchCollection(batch,controller.signal);for(const id of batch){const card=response.data.find(c=>matches(c,id));if(card)cache.set(identifierKey(id),card);}}}finally{clearTimeout(timeout);}
+  if(request!==activeRequest)return;
+  const unresolved=entries.filter(e=>!cache.has(identifierKey(e.identifier)));entryData=entries.filter(e=>cache.has(identifierKey(e.identifier))).map(entry=>({entry,card:cache.get(identifierKey(entry.identifier))}));cards=entryData.map(x=>x.card);dirty=!!unresolved.length;busy=false;
+  const layoutProblems=await render()||[];
+  if(unresolved.length){errors([...unresolved.map(e=>`Line ${e.line}: “${e.identifier.name}”${e.identifier.set?` (${e.identifier.set})`:''} was not found. Check the spelling or remove its set code.`),...layoutProblems]);setStatus('Found cards are previewed below. Fix the list and make cutouts again to print.');printState(false);}else setStatus('Ready. Print at Actual size / 100%, with browser headers and footers off.');
+ }catch(e){errors([e.name==='AbortError'?'Card lookup timed out. Your deck list is still here; please try again.':e.message]);setStatus('Could not finish this deck.');dirty=true;printState(false);}finally{busy=false;$('generate').disabled=false;$('generate').textContent='Make cutouts';}
+}
+$('deck-form').addEventListener('submit',e=>{e.preventDefault();generate();});
+$('decklist').addEventListener('input',()=>{activeRequest++;markDirty();});
+$('deck-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(file.size>200000){errors(['Choose a plain-text deck list smaller than 200 KB.']);return;}$('decklist').value=await file.text();markDirty();setStatus(`Imported ${file.name}. Choose Make cutouts.`);e.target.value='';});
+async function example(){if(busy)return;$('decklist').value=exampleList;markDirty();await generate(true);}
+$('example').addEventListener('click',example);$('empty-example').addEventListener('click',example);
+for(const id of ['paper','scale','flavor','copies','guides'])$(id).addEventListener('change',()=>{save();if(cards.length)render();});
+$('sideboard').addEventListener('change',markDirty);
+$('print').addEventListener('click',async()=>{if($('print').disabled)return;await document.fonts.ready;window.print();});
+window.addEventListener('resize',previewScale);new ResizeObserver(previewScale).observe($('sheets'));printState(false);
+try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
+try{symbols=await fetch('./symbols.json').then(r=>r.json());await Promise.all([document.fonts.load('700 10pt Beleren'),document.fonts.load('9pt Plantin'),document.fonts.load('italic 9pt Plantin')]);fontReady=true;}catch{errors(['Card fonts or symbols could not load. Reload before printing.']);}
