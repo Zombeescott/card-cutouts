@@ -14,3 +14,4 @@
 dialog[open]{display:flex;flex-direction:column;overflow:hidden}.dialog-head,.dialog-actions{flex:none}.dialog-scroll{flex:1;min-height:0;overflow:auto;padding:0 2px}.dialog-scroll .crop-workspace{padding-bottom:12px}.dialog-actions{display:flex;justify-content:flex-end;background:#fff;border-top:1px solid #d6dfd9;margin-top:12px;padding:12px 0}.dialog-actions #apply-printing{margin:0}
 
 #print-preview{display:none}@media(max-width:700px){.preview-header{flex-wrap:wrap;gap:8px}#print-preview{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:.8rem;padding:8px 10px}}
+#preview-title:focus-visible{outline:3px solid #b77828;outline-offset:3px}
