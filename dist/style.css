@@ -21,3 +21,42 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden}.dialog-head,.di
 #text-style-control,#panel-style-control{margin-top:12px}#style-help{margin:9px 0 0}.text-style-matrix .name-piece,.text-style-matrix .type-piece,.text-style-matrix .stats-piece,.empty-example.text-style-matrix .demo-title,.empty-example.text-style-matrix .demo-type,.empty-example.text-style-matrix .demo-stat{font-family:Matrix,Georgia,serif}.text-style-classic .name-piece,.text-style-classic .type-piece,.text-style-classic .stats-piece,.empty-example.text-style-classic .demo-title,.empty-example.text-style-classic .demo-type,.empty-example.text-style-classic .demo-stat{font-family:MagicClassic,Georgia,serif}.classic-textured-group .name-piece,.classic-textured-group .type-piece{color:#fff7df;text-shadow:0 1px 1px #14130f}.classic-textured-group .stats-piece{color:#211e18}.classic-textured-group .piece{border-radius:0}
 
 #fit-text-control{margin-top:13px}#fit-text-control .check{margin-bottom:0}#fit-text-control .hint{margin:4px 0 0 25px}.fit-text-group .piece{width:fit-content;max-width:100%}.fit-text-group .title-row{width:fit-content;max-width:100%}.fit-text-group .name-piece{flex:0 1 auto}.text-style-matrix .stats-piece,.text-style-classic .stats-piece,.empty-example.text-style-matrix .demo-stat,.empty-example.text-style-classic .demo-stat{font-family:Beleren,Georgia,serif}.stats-piece{display:flex;align-items:center;justify-content:center;font-variant-numeric:lining-nums}
+
+/* Per-card styling keeps the sheet labels compact and leaves all controls off paper. */
+.textured-group .group-label,.original-group .group-label{padding-right:0}
+.printing-edit,.style-edit{position:static;flex:none;min-height:24px;padding:5px 4px;font:11px/1 ui-sans-serif,sans-serif;border:0;border-radius:2px;background:#edf4ef;color:#245d49}
+.style-edit:hover,.printing-edit:hover{background:#cfe3d6}
+.style-edit.is-custom{background:#dcefe4;font-weight:700}
+.textured-group .piece.classic-texture-piece{border-radius:0}
+.classic-texture-piece.name-piece,.classic-texture-piece.type-piece{color:#fff7df;text-shadow:0 1px 1px #14130f}
+.classic-texture-piece.stats-piece{color:#211e18}
+#choose-styles{width:100%;margin-top:12px}
+#style-dialog{width:min(720px,calc(100vw - 28px))}
+#style-dialog .dialog-scroll{padding-bottom:12px}
+.style-card-select,.style-selects label,.piece-style-row label{display:block;font-size:.88rem;font-weight:550}
+.style-card-select{margin-bottom:20px}
+.style-card-defaults{padding:18px;border:1px solid #dbe5de;border-radius:8px;background:#f7faf8}
+.style-card-defaults h3{margin:0;font-size:1rem}
+.style-card-defaults .hint{margin:5px 0 12px}
+.style-selects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.style-selects label[hidden]{display:none}
+#style-inheritance{margin:11px 0 0;font-size:.78rem}
+.piece-style-details{margin:18px 0 0;padding:15px 0 0}
+.piece-style-details summary{display:flex;align-items:center;gap:10px;font-size:.9rem}
+.piece-style-details summary::after{content:'⌄';margin-left:auto;font-size:1.2rem;line-height:1;transform:translateY(-2px)}
+.piece-style-details[open] summary::after{transform:rotate(180deg) translateY(2px)}
+#piece-style-count{font-size:.74rem;font-weight:500;color:#526c5d;background:#e9f1eb;border-radius:20px;padding:2px 8px}
+.piece-style-details>.hint{margin:9px 0 13px}
+.piece-style-rows{border:1px solid #dbe5de;border-radius:7px;overflow:hidden}
+.piece-style-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(140px,1.15fr) minmax(140px,1.15fr);gap:12px;align-items:center;padding:10px 12px}
+.piece-style-row+.piece-style-row{border-top:1px solid #e5ebe7}
+.piece-style-row strong{font-size:.84rem;font-weight:600}
+.piece-style-row label{font-size:.75rem;color:#52635a}
+.piece-style-row select{margin-top:4px}
+.fixed-lettering{font-size:.78rem;color:#617068;margin:0}
+#style-dialog .dialog-actions{justify-content:space-between}
+#apply-styles{background:#245d49;border-color:#245d49;color:white}
+#apply-styles:hover{background:#194834}
+@media(max-width:580px){.style-selects{grid-template-columns:1fr}.piece-style-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.piece-style-row strong{grid-column:1/-1}.piece-style-row .fixed-lettering{align-self:center}.piece-style-row label[hidden]{display:none}}
+
+.style-selects:has(#style-panel-control[hidden]){grid-template-columns:1fr}

@@ -13,15 +13,17 @@ function scanURL(card,face){const image=face.image_uris||card.image_uris;return 
 function croppedImage(url,crop,cls,alt=''){
  const box=create('span',cls),img=create('img');img.src=url;img.alt=alt;img.style.width=`${10000/crop.w}%`;img.style.height=`${10000/crop.h}%`;img.style.left=`${-crop.x/crop.w*100}%`;img.style.top=`${-crop.y/crop.h*100}%`;box.append(img);return box;
 }
-export function addTextures(group,face,style='modern'){
- const color=textureFor(face);group.classList.add('textured-group');if(style==='classic')group.classList.add('classic-textured-group');
+export function addTextures(group,face,style='modern',pieceStyles={}){
+ const color=textureFor(face);group.classList.add('textured-group');
  for(const piece of group.querySelectorAll('.piece')){
+  const kind=piece.classList.contains('name-piece')||piece.classList.contains('mana-piece')?'name':piece.classList.contains('type-piece')?'type':piece.classList.contains('rules-piece')?'rules':'stats';
+  const pieceStyle=pieceStyles[kind]?.panelStyle||style;if(pieceStyle==='classic')piece.classList.add('classic-texture-piece');
   let role='boxes',crop={x:0,y:0,w:100,h:10.6};
   if(piece.classList.contains('rules-piece')){role='frames';crop={x:3,y:68,w:94,h:30};}
   if(piece.classList.contains('stats-piece')){role='pt_boxes';crop={x:0,y:0,w:100,h:100};}
   const assetColor=role==='frames'&&color==='Land'?'Artifact':color;
-  const source=style==='classic'?classicTexture(color,role==='frames'?'rules':role==='pt_boxes'?'stats':'band'):`./textures/${role}/${assetColor}.webp`;
-  piece.prepend(croppedImage(source,style==='classic'?{x:0,y:0,w:100,h:100}:crop,'texture-surface'));
+  const source=pieceStyle==='classic'?classicTexture(color,role==='frames'?'rules':role==='pt_boxes'?'stats':'band'):`./textures/${role}/${assetColor}.webp`;
+  piece.prepend(croppedImage(source,pieceStyle==='classic'?{x:0,y:0,w:100,h:100}:crop,'texture-surface'));
  }
 }
 export function addOriginalPieces(group,face,card,faceIndex,scale){
