@@ -19,6 +19,11 @@ export function parseDeck(text,includeSideboard=false){
  return entries;
 }
 export function identifierKey(id){return [normalize(id.name||''),id.set||'',id.collector_number||''].join('|');}
+export function cardLookupURL(id){
+ if(id.set&&id.collector_number)return `https://api.scryfall.com/cards/${encodeURIComponent(id.set)}/${encodeURIComponent(id.collector_number)}`;
+ const params=new URLSearchParams({exact:id.name.split(' // ')[0]});if(id.set)params.set('set',id.set);
+ return `https://api.scryfall.com/cards/named?${params}`;
+}
 export function matches(card,id){
  if(id.set&&card.set!==id.set)return false;
  if(id.collector_number&&card.collector_number!==id.collector_number)return false;

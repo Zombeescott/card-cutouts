@@ -1,4 +1,4 @@
-import {parseDeck,identifierKey,matches,facesFor} from './core.js';
+import {parseDeck,identifierKey,cardLookupURL,matches,facesFor} from './core.js';
 import {addTextures,addOriginalPieces,addPrintingButton,selectedCard,setPickerEntries,originalGroupWidth,cancelBulkPrintings,openPicker} from './backgrounds.js';
 const $=id=>document.getElementById(id);
 const exampleList='1 Sol Ring\n2 Llanowar Elves\n1 Serra Angel\n1 Swords to Plowshares\n1 Atraxa, Praetors\' Voice\n1 Delver of Secrets\n1 Bonecrusher Giant';
@@ -54,7 +54,29 @@ async function render(){
  if(images.some(img=>!img.complete||!img.naturalWidth))layoutProblems.push('Some card images, textures, or symbols could not load. Try again before printing.');if(!fontReady)layoutProblems.push('The card fonts could not load. Reload the page before printing.');
  errors(layoutProblems);printState(!dirty&&!busy&&pages.length>0&&!layoutProblems.length);if(!dirty&&!busy)setStatus(layoutProblems.length?'Review the highlighted issues before printing.':'Ready. Print at Actual size / 100%, with browser headers and footers off.');return layoutProblems;
 }
-async function fetchCollection(ids,signal){const res=await fetch('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({identifiers:ids.map(id=>({...id,name:id.name.split(' // ')[0]}))}),signal});if(!res.ok)throw new Error(res.status===429?'Scryfall is busy. Wait a moment and try again.':`Card lookup failed (${res.status}). Your deck list is still here; please try again.`);return res.json();}
+async function fetchIndividually(ids,signal){
+ const data=[];
+ for(const [index,id] of ids.entries()){
+  if(index)await new Promise(resolve=>setTimeout(resolve,175));signal.throwIfAborted();
+  setStatus(`Batch lookup unavailable. Looking up cards… ${index+1} of ${ids.length} names`);
+  const response=await fetch(cardLookupURL(id),{headers:{Accept:'application/json'},signal});
+  if(response.status===404)continue;
+  if(!response.ok)throw new Error(response.status===429?'Scryfall is busy. Wait a moment and try again.':`Card lookup failed (${response.status}). Your deck list is still here; please try again.`);
+  const card=await response.json();if(matches(card,id))data.push(card);
+ }
+ return {data};
+}
+function whenBatchUnavailable(ids,signal){
+ if(ids.length<=8)return fetchIndividually(ids,signal);
+ throw new Error('Scryfall card lookup is temporarily unavailable. Your deck list is still here; try again later.');
+}
+async function fetchCollection(ids,signal){
+ let response;
+ try{response=await fetch('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({identifiers:ids.map(id=>({...id,name:id.name.split(' // ')[0]}))}),signal});}catch(error){if(error.name==='TypeError')return whenBatchUnavailable(ids,signal);throw error;}
+ if(response.status>=500)return whenBatchUnavailable(ids,signal);
+ if(!response.ok)throw new Error(response.status===429?'Scryfall is busy. Wait a moment and try again.':`Card lookup failed (${response.status}). Your deck list is still here; please try again.`);
+ try{return await response.json();}catch(error){if(error.name==='SyntaxError')return whenBatchUnavailable(ids,signal);throw error;}
+}
 async function generate(useExample=false){
  if(busy)return;const request=++activeRequest;const opt=settings();let entries;
  try{entries=parseDeck($('decklist').value,opt.sideboard);const merged=new Map();for(const entry of entries){const key=identifierKey(entry.identifier);if(merged.has(key))merged.get(key).quantity+=entry.quantity;else merged.set(key,{...entry});}entries=[...merged.values()];const total=entries.reduce((sum,e)=>sum+(opt.copies?e.quantity:1),0);if(total>600)throw new Error('This list has more than 600 copies. Turn off Every copy or use a smaller list.');}catch(e){const line=Number(e.message.match(/^Line (\d+):/)?.[1]);errors([line?{message:e.message,line,action:{label:`Edit line ${line}`}}:e.message]);setStatus('Fix the deck list and choose Make cutouts again.');printState(false);showResult();return;}
