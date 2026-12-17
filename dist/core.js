@@ -32,20 +32,44 @@ export function textureFor(face){
  if(colors.length===1)return colors[0];
  return (face.type_line||'').includes('Artifact')?'Artifact':'Colourless';
 }
-export function defaultCrops(face,card){
+export function defaultCrops(face,card,margin=1){
  const old=card.frame==='1993'||card.frame==='1997';
  const crops={name:{x:4.7,y:3.9,w:90.6,h:5.6,enabled:true},type:{x:4.7,y:56,w:90.6,h:5.8,enabled:true},rules:{x:5.2,y:62.1,w:89.5,h:face.power!==undefined?27:30.8,enabled:true},stats:{x:77.8,y:89.2,w:18.1,h:5.8,enabled:face.power!==undefined||face.loyalty!==undefined||face.defense!==undefined}};
  if(old){crops.name={x:5,y:4,w:90,h:5.5,enabled:true};crops.type={x:5,y:54,w:90,h:5.5,enabled:true};crops.rules={x:5,y:60,w:90,h:30,enabled:true};crops.stats={x:78,y:91,w:17,h:4.5,enabled:face.power!==undefined};}
  if(face.loyalty!==undefined)crops.stats={x:83,y:87,w:12,h:7.5,enabled:true};
- // One millimetre of surrounding image on each edge, at 100% scale.
- // Expand the crop rather than enlarging the lettering or adding blank paper.
- const horizontal=100/63,vertical=100/88;
- return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,clampCrop({
-  ...crop,x:crop.x-horizontal,y:crop.y-vertical,
-  w:crop.w+2*horizontal,h:crop.h+2*vertical
- })]));
+ return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,adjustCropMargin(crop,margin)]));
 }
+// Expand the source rectangle, retaining the same physical image scale.
+export function adjustCropMargin(crop,mm){
+ const dx=mm*100/63,dy=mm*100/88;
+ const x=Math.max(0,crop.x-dx),y=Math.max(0,crop.y-dy);
+ const right=Math.min(100,crop.x+crop.w+dx),bottom=Math.min(100,crop.y+crop.h+dy);
+ return clampCrop({...crop,x,y,w:right-x,h:bottom-y});
+}
+export function cropsAtMargin(saved,face,card,margin=1){
+ if(!saved)return defaultCrops(face,card,margin);
+ // Older saved rectangles were edited at the original 1 mm default.
+ const crops=saved.crops||saved,reference=saved.crops?saved.margin:1;
+ return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,adjustCropMargin(crop,margin-reference)]));
+}
+
 export function clampCrop(crop){
  const x=Math.max(0,Math.min(99,Number(crop.x)||0)),y=Math.max(0,Math.min(99,Number(crop.y)||0));
- return {...crop,x,y,w:Math.max(1,Math.min(95,100-x,Number(crop.w)||1)),h:Math.max(1,Math.min(100-y,Number(crop.h)||1))};
+ return {...crop,x,y,w:Math.max(1,Math.min(100-x,Number(crop.w)||1)),h:Math.max(1,Math.min(100-y,Number(crop.h)||1))};
+}
+
+export function printingTarget(value){
+ const input=String(value).trim(),date=/^\d{4}$/.test(input)?`${input}-07-01`:input;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+ const time=Date.parse(date+'T00:00:00Z');
+ return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===date?date:null;
+}
+export function chooseDatedPrinting(cards,mode,target){
+ const dated=cards.filter(c=>c&&printingTarget(c.released_at));
+ const targetTime=Date.parse(target+'T00:00:00Z');
+ return dated.sort((a,b)=>{
+  const at=Date.parse(a.released_at+'T00:00:00Z'),bt=Date.parse(b.released_at+'T00:00:00Z');
+  const comparison=mode==='newest'?bt-at:mode==='oldest'?at-bt:Math.abs(at-targetTime)-Math.abs(bt-targetTime)||at-bt;
+  return comparison||String(a.id).localeCompare(String(b.id));
+ })[0]||null;
 }

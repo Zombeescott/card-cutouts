@@ -6,3 +6,33 @@ test('foil marker and bracket set are parsed',()=>{assert.deepEqual(parseDeck('1
 import {textureFor,defaultCrops,clampCrop} from '../dist/core.js';
 test('textures use each face color and distinguish land, artifact, and multicolor',()=>{assert.equal(textureFor({colors:['G'],type_line:'Creature'}),'G');assert.equal(textureFor({colors:['W','B'],type_line:'Creature'}),'Gold');assert.equal(textureFor({colors:[],type_line:'Artifact'}),'Artifact');assert.equal(textureFor({colors:[],type_line:'Land'}),'Land');assert.equal(textureFor({colors:[],type_line:'Creature'}),'Colourless');});
 test('crop rectangles stay inside the image and stats follow face data',()=>{assert.deepEqual(clampCrop({x:98,y:98,w:30,h:30,enabled:true}),{x:98,y:98,w:2,h:2,enabled:true});assert.equal(defaultCrops({power:'2'},{}).stats.enabled,true);assert.equal(defaultCrops({type_line:'Instant'},{}).stats.enabled,false);const loyalty=defaultCrops({loyalty:'4'},{}).stats;assert(loyalty.x<83 && loyalty.x+loyalty.w>95);});
+import {cropsAtMargin,adjustCropMargin} from '../dist/core.js';
+test('global margins add physical room without changing the image scale',()=>{
+ const face={power:'2'},base=defaultCrops(face,{},0),roomy=defaultCrops(face,{},2);
+ for(const key of Object.keys(base)){assert(Math.abs((roomy[key].w-base[key].w)*63/100-4)<1e-9);assert(Math.abs((roomy[key].h-base[key].h)*88/100-4)<1e-9);}
+ const edge=adjustCropMargin({x:1,y:1,w:98,h:98,enabled:true},3);assert.deepEqual(edge,{x:0,y:0,w:100,h:100,enabled:true});
+});
+test('saved custom crops retain their position and do not accumulate margin changes',()=>{
+ const legacy={name:{x:10,y:10,w:70,h:8,enabled:true}};
+ assert.deepEqual(cropsAtMargin(legacy,{}, {},1),legacy);
+ const expanded=cropsAtMargin(legacy,{}, {},2),saved={crops:expanded,margin:2};
+ assert.deepEqual(cropsAtMargin(saved,{}, {},2),expanded);
+ const restored=cropsAtMargin(saved,{}, {},1).name;
+ for(const key of ['x','y','w','h'])assert(Math.abs(restored[key]-legacy.name[key])<1e-9);
+ assert.equal(cropsAtMargin(saved,{}, {},3).name.enabled,true);
+});
+import {printingTarget,chooseDatedPrinting} from '../dist/core.js';
+test('printing dates accept years and real calendar dates',()=>{
+ assert.equal(printingTarget('2000'),'2000-07-01');assert.equal(printingTarget('2000-02-29'),'2000-02-29');assert.equal(printingTarget('2001-02-29'),null);assert.equal(printingTarget('2000-13-01'),null);assert.equal(printingTarget(''),null);
+});
+test('printing selection compares both sides, exact dates, ties and missing sides',()=>{
+ const older={id:'a',released_at:'1999-12-31'},newer={id:'b',released_at:'2000-01-02'},latest={id:'c',released_at:'2020-01-01'};
+ assert.equal(chooseDatedPrinting([older,newer,latest],'newest'),latest);
+ assert.equal(chooseDatedPrinting([latest,newer,older],'oldest'),older);
+ assert.equal(chooseDatedPrinting([newer,older],'closest','2000-01-01'),older);
+ assert.equal(chooseDatedPrinting([older,newer],'closest','2000-01-02'),newer);
+ assert.equal(chooseDatedPrinting([older,newer],'closest','2000-01-03'),newer);
+ assert.equal(chooseDatedPrinting([null,latest],'closest','2000-07-01'),latest);
+ assert.equal(chooseDatedPrinting([older,null],'closest','2000-07-01'),older);
+ assert.equal(chooseDatedPrinting([null,null],'closest','2000-07-01'),null);
+});
