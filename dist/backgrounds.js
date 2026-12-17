@@ -1,4 +1,5 @@
 import {textureFor,defaultCrops,cropsAtMargin,clampCrop,pieceMargins,printingTarget,chooseDatedPrinting,facesFor,identifierKey} from './core.js';
+import {requestPacer,mapConcurrent} from './printing-lookup.js';
 const $=id=>document.getElementById(id),cropNames={name:'Name & mana cost',type:'Type line',rules:'Rules & flavor text',stats:'Power / toughness or loyalty'};
 const create=(tag,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;return e;};
 const picked=new Map(),cropOverrides=new Map(),printingsCache=new Map(),reviewed=new Set();
@@ -68,8 +69,8 @@ function policyHelp(){const closest=$('printing-policy').value==='closest';$('pr
 function bulkControls(busy){for(const id of ['printing-policy','printing-date','picker-card','picker-printing','picker-face','apply-printing','reset-crops','more-printings'])$(id).disabled=busy;$('apply-all-printings').disabled=busy||!canEdit;$('choose-printings').disabled=busy||!canEdit;document.querySelectorAll('.printing-edit').forEach(button=>button.disabled=busy||!canEdit);$('cancel-all-printings').hidden=!busy;}
 export function cancelBulkPrintings(){if(!bulkController)return;bulkRequest++;bulkController.abort();bulkController=null;bulkControls(false);$('bulk-printing-status').textContent='Cancelled. Your printing choices were kept.';}
 function localToday(){const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;}
-async function datedSearch(card,filter,dir,signal){
- await new Promise(resolve=>setTimeout(resolve,120));signal.throwIfAborted();
+async function datedSearch(card,filter,dir,signal,pace){
+ await pace(signal);
  const name=card.name.split(' // ')[0].replace(/"/g,''),q=`!"${name}" lang:en game:paper date<=${localToday()} ${filter}`;
  const params=new URLSearchParams({q,unique:'prints',order:'released',dir,include_variations:'true'});
  const response=await fetch(`https://api.scryfall.com/cards/search?${params}`,{headers:{Accept:'application/json'},signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
@@ -82,22 +83,19 @@ async function applyAllPrintings(){
  const mode=$('printing-policy').value,target=printingTarget($('printing-date').value);
  if(mode==='closest'&&!target){$('bulk-printing-status').textContent='Enter a valid year or date, such as 2000 or 2000-06-15.';$('printing-date').focus();return;}
  request++;const token=++bulkRequest,controller=new AbortController();bulkController=controller;bulkControls(true);persist();
- const snapshot=[...entries],changes=[],missing=[],found=new Map();
+ const snapshot=[...entries],changes=[],missing=[],uniqueCards=[...new Map(snapshot.map(({card})=>[card.name,card])).values()],pace=requestPacer();
  try{
-  for(const [index,{entry,card}] of snapshot.entries()){
-   $('bulk-printing-status').textContent=`Choosing printings… ${index+1} of ${snapshot.length}: ${card.name}`;
-   const key=card.name;let selected=found.get(key);
-   if(!found.has(key)){
-    if(mode==='closest'){
-     const before=await datedSearch(card,`date<=${target}`,'desc',controller.signal);
-     const after=before?.released_at===target?null:await datedSearch(card,`date>=${target}`,'asc',controller.signal);
-     selected=chooseDatedPrinting([before,after],mode,target);
-    }else selected=await datedSearch(card,'',mode==='oldest'?'asc':'desc',controller.signal);
-    found.set(key,selected);
+  $('bulk-printing-status').textContent=`Choosing printings… 0 of ${uniqueCards.length} card names checked.`;
+  const selections=await mapConcurrent(uniqueCards,4,controller,async(card,signal)=>{
+   if(mode==='closest'){
+    const before=await datedSearch(card,`date<=${target}`,'desc',signal,pace);
+    const after=before?.released_at===target?null:await datedSearch(card,`date>=${target}`,'asc',signal,pace);
+    return chooseDatedPrinting([before,after],mode,target);
    }
-   controller.signal.throwIfAborted();
-   if(selected)changes.push([identifierKey(entry.identifier),compact(selected)]);else missing.push(card.name);
-  }
+   return datedSearch(card,'',mode==='oldest'?'asc':'desc',signal,pace);
+  },(completed,total)=>{$('bulk-printing-status').textContent=`Choosing printings… ${completed} of ${total} card names checked.`;});
+  const found=new Map(uniqueCards.map((card,index)=>[card.name,selections[index]]));
+  for(const {entry,card} of snapshot){const selected=found.get(card.name);if(selected)changes.push([identifierKey(entry.identifier),compact(selected)]);else missing.push(card.name);}
   if(token!==bulkRequest)return;
   for(const [key,card] of changes)picked.set(key,card);
   persist();onChange();if($('printing-dialog').open&&currentEntry)chooseCard(identifierKey(currentEntry.entry.identifier));
