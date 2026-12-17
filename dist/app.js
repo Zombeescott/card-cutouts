@@ -21,7 +21,7 @@ function appendRules(target,text){for(const para of (text||'').split('\n')){if(!
 function groupFor(face,index,copy,total,opt,width){
  const group=el('article','card-group');group.style.setProperty('--factor',opt.scale);group.style.setProperty('--group-width',width+'mm');group.dataset.cardName=face.name;
  const faceNote=face.faceCount>1?` · ${face.parentName} · part ${face.faceIndex+1}/${face.faceCount}`:'';
- group.append(el('div','group-label',`${String(index).padStart(2,'0')} · ${face.name}${total>1?` · copy ${copy}/${total}`:''}${faceNote}`));
+ const label=el('div','group-label');label.append(el('span','group-caption',`${String(index).padStart(2,'0')} · ${face.name}${total>1?` · copy ${copy}/${total}`:''}${faceNote}`));group.append(label);
  const pieces=el('div','pieces'),titleRow=el('div','title-row'),name=el('div','piece name-piece',face.name),mana=el('div','piece mana-piece');appendSymbols(mana,face.mana_cost);titleRow.append(name,mana);pieces.append(titleRow,el('div','piece type-piece',face.type_line||''));
  const rules=el('div','piece rules-piece');appendRules(rules,face.oracle_text);
  if(opt.flavor&&face.flavor_text){const flavor=el('div','flavor');appendRules(flavor,face.flavor_text);rules.append(flavor);}

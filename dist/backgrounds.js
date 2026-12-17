@@ -32,7 +32,7 @@ export function addOriginalPieces(group,face,card,faceIndex,scale){
  if(!pieces.childElementCount){group.dataset.imageMissing='true';pieces.textContent='Enable at least one piece in the crop editor.';}
 }
 export function addPrintingButton(group,entry,card,faceIndex){
- const label=group.querySelector('.group-label'),button=create('button','printing-edit screen-only');button.type='button';button.textContent=appearance==='original'?'Printing / crop':'Printing';button.title=`Choose printing${appearance==='original'?' and crop areas':''} for ${card.name}`;button.setAttribute('aria-label',button.title);button.addEventListener('click',()=>openPicker(identifierKey(entry.identifier),faceIndex));label.append(button);label.title=`${card.set?.toUpperCase()||''} ${card.collector_number||''} · ${card.name}`;
+ const label=group.querySelector('.group-label'),button=create('button','printing-edit screen-only');button.type='button';button.textContent=appearance==='original'?'Printing / crop':'Printing';button.title=`Choose printing${appearance==='original'?' and crop areas':''} for ${card.name}`;button.setAttribute('aria-label',`${button.textContent} for ${card.name}`);button.addEventListener('click',()=>openPicker(identifierKey(entry.identifier),faceIndex));label.append(button);label.title=`${card.set?.toUpperCase()||''} ${card.collector_number||''} · ${card.name}`;
 }
 export function setPickerEntries(value,callback,mode,trimMargins){entries=value;onChange=callback;appearance=mode;margin=trimMargins;$('choose-printings').disabled=!entries.length;}
 function effectiveCrops(card,face,i){return cropsAtMargin(cropOverrides.get(faceKey(card,i)),face,card,margin);}
