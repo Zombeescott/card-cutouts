@@ -5,8 +5,11 @@ const exampleList='1 Sol Ring\n2 Llanowar Elves\n1 Serra Angel\n1 Swords to Plow
 let symbols={},cards=[],entryData=[],busy=false,dirty=true,renderVersion=0,activeRequest=0,fontReady=false,lookupController=null;
 const cache=new Map();
 const trimSides=['top','right','bottom','left'];
-const trimMargins=()=>Object.fromEntries(trimSides.map(side=>[side,Math.max(0,Math.min(3,Number($('trim-'+side).value)||0))]));
-const settings=()=>({appearance:$('appearance').value,trimMargins:trimMargins(),paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
+const trimPieces=['name','type','rules','stats'];
+const blankMargins=()=>Object.fromEntries(trimSides.map(side=>[side,1]));
+let trimByPiece=Object.fromEntries(trimPieces.map(piece=>[piece,blankMargins()]));
+const trimMargins=()=>structuredClone(trimByPiece);
+const settings=()=>({appearance:$('appearance').value,trimMargins:trimMargins(),trimPiece:$('trim-piece').value,paper:$('paper').value,scale:Number($('scale').value)/100,flavor:$('flavor').checked,copies:$('copies').checked,sideboard:$('sideboard').checked,guides:$('guides').checked});
 function save(){try{localStorage.setItem('card-cutouts-v1',JSON.stringify({list:$('decklist').value,...settings()}));}catch{}}
 function setStatus(text){$('status').textContent=text;}
 function showResult(){if(matchMedia('(max-width:700px)').matches){$('preview-title').scrollIntoView({block:'start'});$('preview-title').focus({preventScroll:true});}}
@@ -20,7 +23,7 @@ function errors(items){
 }
 function editDeckLine(line){const field=$('decklist'),lines=field.value.split('\n'),start=lines.slice(0,line-1).reduce((sum,text)=>sum+text.length+1,0);field.focus();field.setSelectionRange(start,start+(lines[line-1]||'').length);field.scrollIntoView({block:'center'});}
 function updateEmptyAction(){$('empty-example').textContent=$('decklist').value.trim()?'Make cutouts from your list':'Preview example cards';}
-function markDirty(){activeRequest++;lookupController?.abort();cancelBulkPrintings();dirty=true;save();updateEmptyAction();errors([]);printState(false);if(cards.length){$('preview-title').textContent='Previous cutting sheets';setStatus('Deck list changed. Choose Make cutouts to update your sheets.');}else setStatus($('decklist').value.trim()?'List ready. Choose Make cutouts to preview it.':'Paste a card name or preview the example.');}
+function markDirty(){activeRequest++;lookupController?.abort();cancelBulkPrintings();dirty=true;$('apply-all-printings').disabled=true;$('choose-printings').disabled=true;$('bulk-printing-status').textContent='';document.querySelectorAll('.printing-edit').forEach(button=>button.disabled=true);save();updateEmptyAction();errors([]);printState(false);if(cards.length){$('preview-title').textContent='Previous cutting sheets';setStatus('Deck list changed. Choose Make cutouts to update your sheets.');}else setStatus($('decklist').value.trim()?'List ready. Choose Make cutouts to preview it.':'Paste a card name or preview the example.');}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function appendSymbols(target,text){for(const token of (text||'').split(/(\{[^}]+\})/g)){if(symbols[token]){const img=el('img','symbol');img.src=symbols[token];img.alt=token;img.width=12;img.height=12;target.append(img);}else target.append(document.createTextNode(token));}}
 function appendRules(target,text){for(const para of (text||'').split('\n')){if(!para)continue;const p=el('p');for(const part of para.split(/(\([^)]*\))/g)){if(part.startsWith('(')&&part.endsWith(')')){const em=el('em');appendSymbols(em,part);p.append(em);}else appendSymbols(p,part);}target.append(p);}}
@@ -40,7 +43,7 @@ function previewScale(){for(const wrapper of document.querySelectorAll('.sheet-w
 async function render(){
  const version=++renderVersion;printState(false);const opt=settings();const width=opt.paper==='a4'?210:215.9,height=opt.paper==='a4'?297:279.4;
  $('page-style').textContent=`@page { size: ${width}mm ${height}mm; margin: 0; }`;$('paper-tag').textContent=`${opt.paper==='a4'?'A4':'US Letter'} · ${Math.round(opt.scale*100)}% cutouts`;
- setPickerEntries(entryData,()=>{render();},opt.appearance,opt.trimMargins);
+ setPickerEntries(entryData,()=>{render();},opt.appearance,opt.trimMargins,!dirty&&!busy);
  const groupWidth=opt.appearance==='original'?originalGroupWidth()*opt.scale+2*Math.max(0,1-opt.scale):60*opt.scale,minGap=opt.appearance==='original'?2:3,columns=Math.floor((width-20+minGap)/(groupWidth+minGap)),columnGap=columns>1?(width-20-columns*groupWidth)/(columns-1):0;
  const usableHeight=height-32,pxPerMm=96/25.4;
  $('measure').replaceChildren();const groups=[];let count=0,cardCopies=0;const layoutProblems=[],seenProblems=new Set();const addProblem=(group,kind,message,action)=>{const key=`${kind}:${group.dataset.entryKey}:${group.dataset.faceIndex}`;if(seenProblems.has(key))return;seenProblems.add(key);layoutProblems.push({message,card:group.dataset.cardName,key:group.dataset.entryKey,faceIndex:Number(group.dataset.faceIndex),action:action?{label:action}:null});};
@@ -55,7 +58,7 @@ async function render(){
  if(rows.length)pages.push(rows);
  const fragment=document.createDocumentFragment();
  pages.forEach((rows,idx)=>{const wrapper=el('div','sheet-wrapper'),sheet=el('div','sheet'+(!opt.guides?' no-guides':'')),body=el('div','sheet-body');sheet.style.width=width+'mm';sheet.style.height=height+'mm';sheet.style.setProperty('--columns',columns);sheet.style.setProperty('--group-width',groupWidth+'mm');sheet.style.setProperty('--column-gap',columnGap+'mm');for(const batch of rows){const row=el('div','cutout-row');row.append(...batch);body.append(row);}const footer=el('div','sheet-footer'),ruler=el('div','ruler');ruler.append(el('span','', '50 mm · check after printing'));footer.append(ruler,el('div','footer-meta',`Card Cutouts · ${idx+1} / ${pages.length}\nPersonal playtest pieces · Magic © Wizards of the Coast`));sheet.append(body,footer);wrapper.append(sheet);fragment.append(wrapper);});
- $('sheets').replaceChildren(fragment);$('measure').replaceChildren();$('empty').hidden=!!pages.length;$('summary').textContent=`${cardCopies} card${cardCopies===1?'':'s'} · ${groups.length} text group${groups.length===1?'':'s'} · ${pages.length} sheet${pages.length===1?'':'s'}`;previewScale();
+ $('sheets').replaceChildren(fragment);$('sheets').querySelectorAll('.printing-edit').forEach(button=>button.disabled=dirty||busy);$('measure').replaceChildren();$('empty').hidden=!!pages.length;$('summary').textContent=`${cardCopies} card${cardCopies===1?'':'s'} · ${groups.length} text group${groups.length===1?'':'s'} · ${pages.length} sheet${pages.length===1?'':'s'}`;previewScale();
  const images=[...$('sheets').querySelectorAll('img')];await Promise.all(images.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{const timer=setTimeout(resolve,20000);img.onload=()=>{clearTimeout(timer);resolve();};img.onerror=()=>{clearTimeout(timer);resolve();};})));if(version!==renderVersion)return;
  if(images.some(img=>!img.complete||!img.naturalWidth))layoutProblems.push('Some card images, textures, or symbols could not load. Try again before printing.');if(!fontReady)layoutProblems.push('The card fonts could not load. Reload the page before printing.');
  errors(layoutProblems);printState(!dirty&&!busy&&pages.length>0&&!layoutProblems.length);if(!dirty&&!busy)setStatus(layoutProblems.length?'Resolve warnings to print.':'Ready. Print at Actual size / 100%, with browser headers and footers off.');return layoutProblems;
@@ -86,7 +89,7 @@ async function fetchCollection(ids,signal){
 async function generate(useExample=false){
  if(busy)return;const request=++activeRequest;const opt=settings();let entries;
  try{entries=parseDeck($('decklist').value,opt.sideboard);const merged=new Map();for(const entry of entries){const key=identifierKey(entry.identifier);if(merged.has(key))merged.get(key).quantity+=entry.quantity;else merged.set(key,{...entry});}entries=[...merged.values()];const total=entries.reduce((sum,e)=>sum+(opt.copies?e.quantity:1),0);if(total>600)throw new Error('This list has more than 600 copies. Turn off Every copy or use a smaller list.');}catch(e){const line=Number(e.message.match(/^Line (\d+):/)?.[1]);errors([line?{message:e.message,line,action:{label:`Edit line ${line}`}}:e.message]);setStatus('Fix the deck list and choose Make cutouts again.');printState(false);showResult();return;}
- busy=true;printState(false);$('generate').disabled=true;$('generate').textContent='Looking up cards…';errors([]);setStatus('Collecting card text…');save();
+ busy=true;printState(false);$('apply-all-printings').disabled=true;$('choose-printings').disabled=true;$('generate').disabled=true;$('generate').textContent='Looking up cards…';errors([]);setStatus('Collecting card text…');save();
  try{
   if(useExample){const data=await fetch('./example-cards.json').then(r=>r.json());for(const entry of entries){const card=data.find(c=>matches(c,entry.identifier));if(card)cache.set(identifierKey(entry.identifier),card);}}
   if(request!==activeRequest)return;
@@ -105,20 +108,33 @@ $('deck-file').addEventListener('change',async e=>{const file=e.target.files[0];
 async function example(){if(busy)return;$('decklist').value=exampleList;markDirty();await generate(true);}
 $('example').addEventListener('click',example);$('empty-example').addEventListener('click',()=>$('decklist').value.trim()?generate():example());
 for(const id of ['paper','scale','flavor','copies','guides','appearance'])$(id).addEventListener('change',()=>{save();appearanceHelp();if(cards.length)render();});
-function syncTrimAll(){const values=trimSides.map(side=>$('trim-'+side).value);$('trim-all').value=values.every(value=>value===values[0])?values[0]:'';}
-function updateTrim(side){const input=$('trim-'+side);if(!input.validity.valid||input.value==='')return;if(side==='all')for(const edge of trimSides)$('trim-'+edge).value=input.value;else syncTrimAll();save();if(cards.length)render();}
+function trimTargets(){return $('trim-piece').value==='all'?trimPieces:[$('trim-piece').value];}
+function syncTrimInputs(){
+ const targets=trimTargets();
+ for(const side of trimSides){const values=targets.map(piece=>trimByPiece[piece][side]);$('trim-'+side).value=values.every(value=>value===values[0])?String(values[0]):'';}
+ const values=trimSides.map(side=>$('trim-'+side).value);$('trim-all').value=values[0]&&values.every(value=>value===values[0])?values[0]:'';
+}
+function updateTrim(side){
+ const input=$('trim-'+side);if(!input.validity.valid||input.value==='')return;
+ const value=Math.max(0,Math.min(3,Number(input.value)||0));
+ for(const piece of trimTargets())for(const edge of side==='all'?trimSides:[side])trimByPiece[piece][edge]=value;
+ if(side==='all')for(const edge of trimSides)$('trim-'+edge).value=input.value;
+ else{const values=trimSides.map(edge=>$('trim-'+edge).value);$('trim-all').value=values[0]&&values.every(item=>item===values[0])?values[0]:'';}
+ save();if(cards.length)render();
+}
+$('trim-piece').addEventListener('change',()=>{syncTrimInputs();save();});
 for(const side of ['all',...trimSides]){
  const input=$('trim-'+side);
  input.addEventListener('input',()=>updateTrim(side));
- input.addEventListener('change',()=>{if(input.value==='')return;input.value=Math.max(0,Math.min(3,Number(input.value)||0));updateTrim(side);});
+ input.addEventListener('change',()=>{if(input.value==='')return;input.value=Math.max(0,Math.min(3,Number(input.value)||0));updateTrim(side);syncTrimInputs();});
 }
 $('sideboard').addEventListener('change',markDirty);
 async function printCutouts(){if($('print').disabled)return;await document.fonts.ready;window.print();}
 for(const id of ['print','print-preview'])$(id).addEventListener('click',printCutouts);
 window.addEventListener('resize',previewScale);new ResizeObserver(previewScale).observe($('sheets'));printState(false);
-try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';if($('decklist').value.trim())setStatus('Saved deck list ready. Choose Make cutouts to preview it.');const stored= saved.trimMargins||Object.fromEntries(trimSides.map(side=>[side,Number.isFinite(saved.trimMargin)?saved.trimMargin:1]));for(const side of trimSides)if(Number.isFinite(stored[side]))$('trim-'+side).value=Math.max(0,Math.min(3,stored[side]));syncTrimAll();if(['plain','texture','original'].includes(saved.appearance))$('appearance').value=saved.appearance;if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
+try{const saved=JSON.parse(localStorage.getItem('card-cutouts-v1'));if(saved){$('decklist').value=saved.list||'';if($('decklist').value.trim())setStatus('Saved deck list ready. Choose Make cutouts to preview it.');const stored=saved.trimMargins||Object.fromEntries(trimSides.map(side=>[side,Number.isFinite(saved.trimMargin)?saved.trimMargin:1]));for(const piece of trimPieces)for(const side of trimSides){const value=stored[piece]?.[side]??stored[side];if(Number.isFinite(value))trimByPiece[piece][side]=Math.max(0,Math.min(3,value));}if(trimPieces.includes(saved.trimPiece))$('trim-piece').value=saved.trimPiece;syncTrimInputs();if(['plain','texture','original'].includes(saved.appearance))$('appearance').value=saved.appearance;if(['a4','letter'].includes(saved.paper))$('paper').value=saved.paper;if([.9,.95,1,1.05,1.1].includes(saved.scale))$('scale').value=Math.round(saved.scale*100);for(const id of ['flavor','copies','sideboard','guides'])if(typeof saved[id]==='boolean')$(id).checked=saved[id];}}catch{}
 try{symbols=await fetch('./symbols.json').then(r=>r.json());await Promise.all([document.fonts.load('700 10pt Beleren'),document.fonts.load('9pt Plantin'),document.fonts.load('italic 9pt Plantin')]);fontReady=true;}catch{errors(['Card fonts or symbols could not load. Reload before printing.']);}
 
 updateEmptyAction();
-function appearanceHelp(){const mode=$('appearance').value;$('flavor').disabled=mode==='original';$('choose-printings').hidden=mode==='plain';$('choose-printings').textContent=mode==='original'?'Choose printings & crops':'Choose printings';$('trim-margin-control').hidden=mode!=='original';$('size-help').textContent=mode==='original'?'At 100%, crops use a 63 × 88 mm card image. Trim margins can make the pieces wider; check the 50 mm ruler after printing.':'At 100%, text strips are 56 mm wide, sized to fit a standard 63 × 88 mm card.';$('appearance-help').textContent=mode==='original'?'Crops from the selected printing, including its printed wording and flavor text. Review the crop areas for unusual frames.':mode==='texture'?'Modern textured panels with current rules and flavor text from your chosen printing. Choose printings to change the flavor; the panels keep their modern style.':'Clean text on white paper.';$('empty-description').textContent=mode==='original'?'Pieces cropped from your chosen card images, grouped for cutting and assembly.':mode==='texture'?'Name, mana cost, type, rules, and stats on matching card textures.':'Name, mana cost, type, rules, and stats. No artwork or card frame to work around.';}
+function appearanceHelp(){const mode=$('appearance').value;$('flavor').disabled=mode==='original';$('choose-printings').hidden=mode==='plain';$('choose-printings').textContent=mode==='original'?'Override a card’s printing & crops':'Override a card’s printing';$('bulk-printings').hidden=mode==='plain';$('trim-margin-control').hidden=mode!=='original';$('size-help').textContent=mode==='original'?'At 100%, crops use a 63 × 88 mm card image. Trim margins can make the pieces wider; check the 50 mm ruler after printing.':'At 100%, text strips are 56 mm wide, sized to fit a standard 63 × 88 mm card.';$('appearance-help').textContent=mode==='original'?'Crops from the selected printing, including its printed wording and flavor text. Review the crop areas for unusual frames.':mode==='texture'?'Modern textured panels with current rules and flavor text from your chosen printing. Choose printings to change the flavor; the panels keep their modern style.':'Clean text on white paper.';$('empty-description').textContent=mode==='original'?'Pieces cropped from your chosen card images, grouped for cutting and assembly.':mode==='texture'?'Name, mana cost, type, rules, and stats on matching card textures.':'Name, mana cost, type, rules, and stats. No artwork or card frame to work around.';}
 appearanceHelp();

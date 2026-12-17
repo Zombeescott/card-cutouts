@@ -42,13 +42,15 @@ export function defaultCrops(face,card,margin=1){
  const crops={name:{x:4.7,y:3.9,w:90.6,h:5.6,enabled:true},type:{x:4.7,y:56,w:90.6,h:5.8,enabled:true},rules:{x:5.2,y:62.1,w:89.5,h:face.power!==undefined?27:30.8,enabled:true},stats:{x:77.8,y:89.2,w:18.1,h:5.8,enabled:face.power!==undefined||face.loyalty!==undefined||face.defense!==undefined}};
  if(old){crops.name={x:5,y:4,w:90,h:5.5,enabled:true};crops.type={x:5,y:54,w:90,h:5.5,enabled:true};crops.rules={x:5,y:60,w:90,h:30,enabled:true};crops.stats={x:78,y:91,w:17,h:4.5,enabled:face.power!==undefined};}
  if(face.loyalty!==undefined)crops.stats={x:83,y:87,w:12,h:7.5,enabled:true};
- return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,adjustCropMargin(crop,margin)]));
+ return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,adjustCropMargin(crop,pieceMargins(margin,key))]));
 }
 // A number is the earlier equal-margin format; an object controls each edge.
 export function marginSides(value=1){
  const source=typeof value==='number'?{top:value,right:value,bottom:value,left:value}:value||{};
  return Object.fromEntries(['top','right','bottom','left'].map(side=>[side,Math.max(-3,Math.min(3,Number(source[side])||0))]));
 }
+// Older settings and saved crops used one margin for every piece.
+export function pieceMargins(value,piece){return marginSides(value&&typeof value==='object'&&piece in value?value[piece]:value);}
 // Expand the source rectangle, retaining the same physical image scale.
 export function adjustCropMargin(crop,value){
  const mm=marginSides(value),left=mm.left*100/63,right=mm.right*100/63,top=mm.top*100/88,bottom=mm.bottom*100/88;
@@ -59,9 +61,12 @@ export function adjustCropMargin(crop,value){
 export function cropsAtMargin(saved,face,card,margin=1){
  if(!saved)return defaultCrops(face,card,margin);
  // Older saved rectangles were edited at the original 1 mm default.
- const crops=saved.crops||saved,reference=marginSides(saved.crops?saved.margin:1),desired=marginSides(margin);
- const change=Object.fromEntries(Object.keys(desired).map(side=>[side,desired[side]-reference[side]]));
- return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,adjustCropMargin(crop,change)]));
+ const crops=saved.crops||saved;
+ return Object.fromEntries(Object.entries(crops).map(([key,crop])=>{
+  const reference=pieceMargins(saved.crops?saved.margin:1,key),desired=pieceMargins(margin,key);
+  const change=Object.fromEntries(Object.keys(desired).map(side=>[side,desired[side]-reference[side]]));
+  return [key,adjustCropMargin(crop,change)];
+ }));
 }
 export function clampCrop(crop){
  const x=Math.max(0,Math.min(99,Number(crop.x)||0)),y=Math.max(0,Math.min(99,Number(crop.y)||0));

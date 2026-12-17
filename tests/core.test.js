@@ -52,3 +52,14 @@ test('each side changes only its corresponding crop boundary',()=>{
  assert.deepEqual(cropsAtMargin(saved,{}, {},{top:1,right:2,bottom:1,left:0}).name,saved.crops.name);
  assert.deepEqual(cropsAtMargin(saved,{}, {},{top:2,right:2,bottom:1,left:0}).name,adjustCropMargin(saved.crops.name,{top:1,right:0,bottom:0,left:0}));
 });
+
+test('piece margins change only the selected crop and preserve saved legacy margins',()=>{
+ const face={power:'2'},base=defaultCrops(face,{},1),perPiece={name:{top:1,right:1,bottom:1,left:2},type:{top:1,right:1,bottom:1,left:1},rules:{top:1,right:1,bottom:1,left:1},stats:{top:1,right:1,bottom:1,left:1}};
+ const changed=defaultCrops(face,{},perPiece);
+ assert(changed.name.x<base.name.x);
+ for(const piece of ['type','rules','stats'])assert.deepEqual(changed[piece],base[piece]);
+ const saved={crops:base,margin:{top:1,right:1,bottom:1,left:1}};
+ const adjusted=cropsAtMargin(saved,face,{},perPiece);
+ for(const piece of Object.keys(changed))for(const edge of ['x','y','w','h'])assert(Math.abs(adjusted[piece][edge]-changed[piece][edge])<1e-10);
+ assert.deepEqual(cropsAtMargin({crops:changed,margin:perPiece},face,{},perPiece),changed);
+});
