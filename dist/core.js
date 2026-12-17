@@ -37,7 +37,13 @@ export function defaultCrops(face,card){
  const crops={name:{x:4.7,y:3.9,w:90.6,h:5.6,enabled:true},type:{x:4.7,y:56,w:90.6,h:5.8,enabled:true},rules:{x:5.2,y:62.1,w:89.5,h:face.power!==undefined?27:30.8,enabled:true},stats:{x:77.8,y:89.2,w:18.1,h:5.8,enabled:face.power!==undefined||face.loyalty!==undefined||face.defense!==undefined}};
  if(old){crops.name={x:5,y:4,w:90,h:5.5,enabled:true};crops.type={x:5,y:54,w:90,h:5.5,enabled:true};crops.rules={x:5,y:60,w:90,h:30,enabled:true};crops.stats={x:78,y:91,w:17,h:4.5,enabled:face.power!==undefined};}
  if(face.loyalty!==undefined)crops.stats={x:83,y:87,w:12,h:7.5,enabled:true};
- return crops;
+ // One millimetre of surrounding image on each edge, at 100% scale.
+ // Expand the crop rather than enlarging the lettering or adding blank paper.
+ const horizontal=100/63,vertical=100/88;
+ return Object.fromEntries(Object.entries(crops).map(([key,crop])=>[key,clampCrop({
+  ...crop,x:crop.x-horizontal,y:crop.y-vertical,
+  w:crop.w+2*horizontal,h:crop.h+2*vertical
+ })]));
 }
 export function clampCrop(crop){
  const x=Math.max(0,Math.min(99,Number(crop.x)||0)),y=Math.max(0,Math.min(99,Number(crop.y)||0));

@@ -33,3 +33,5 @@ Browser checks: live Scryfall lookup, Arena set/collector number, duplicate quan
 Additional browser checks: colored, artifact, and multicolor textures; original crops for Llanowar Elves, Sol Ring, and dense Questing Beast rules; live printing search; changing from M19 to EMA; crop changes; saved choices after reload; a 390 px wide picker. All checked images loaded. These are digital checks only, not printer/PDF verification.
 
 Final background checks also covered all five colors, multicolor, artifact, land, and colorless textures across a 20-card/two-page import. No missing image assets, horizontal text overflow, or footer overlap was observed. An adventure card correctly required crop review in original-image mode.
+
+Original-image defaults include 1 mm of extra surrounding image on each edge at 100% scale. This enlarges only the crop area, not the text or artwork scale. Saved crop overrides remain unchanged; Reset this face applies the roomier defaults. Pagination uses the expanded piece heights.
